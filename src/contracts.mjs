@@ -37,14 +37,14 @@ const chains = new Map([
   [11155111, [sepolia, process.env.SEPOLIA_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com", "https://eth-sepolia.blockscout.com", null, "0xfff9976782d46cc05630d1f6ebab18b2324d6b14"]],
 ]);
 
-export function network(chainId, { archive = false } = {}) {
+export function network(chainId, { archive = false, batch = true } = {}) {
   const info = chains.get(Number(chainId));
   if (!info) throw new InputError("Choose a network from the list.");
   const [chain, url, explorer, quoterAddress, wrappedNative] = info;
-  const transport = (endpoint) => http(endpoint, { timeout: 6000, retryCount: 0, batch: { batchSize: 8 } });
+  const transport = (endpoint) => http(endpoint, { timeout: 6000, retryCount: 0, batch: batch ? { batchSize: 8 } : false });
   const archiveEndpoints = process.env.ETHEREUM_ARCHIVE_RPC_URL
     ? [process.env.ETHEREUM_ARCHIVE_RPC_URL]
-    : ["https://rpc.mevblocker.io/fullprivacy", "https://eth.drpc.org"];
+    : ["https://ethereum.reth.rs/rpc", "https://rpc.mevblocker.io/fullprivacy", "https://eth.drpc.org"];
   const client = createPublicClient({
     chain,
     transport: archive && chain.id === 1

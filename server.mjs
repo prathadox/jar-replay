@@ -9,12 +9,21 @@ import { liveAnalysis, liveReceipt } from "./src/live.mjs";
 import { jarAddress, network, readJarTerms, releaserAbi } from "./src/contracts.mjs";
 import { formatUnits } from "viem";
 import { assetActivity } from "./src/asset-activity.mjs";
+import { previewQuote } from "./src/analyst.mjs";
+import { assetIcon } from "./src/asset-icon.mjs";
 
 const port = Number(process.env.PORT || 4178);
 const origins = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]);
 const offers = new Map();
 const files = new Map([
   ["/", ["index.html", "text/html"]],
+  ["/dashboard", ["dashboard/index.html", "text/html"]],
+  ["/dashboard/", ["dashboard/index.html", "text/html"]],
+  ["/landing.css", ["landing.css", "text/css"]],
+  ["/landing.js", ["landing.js", "application/javascript"]],
+  ["/trelp-rider.png", ["trelp-rider.png", "image/png"]],
+  ["/build/wallet.js", ["build/wallet.js", "application/javascript"]],
+  ["/build/wallet.css", ["build/wallet.css", "text/css"]],
   ["/app.js", ["app.js", "application/javascript"]],
   ["/style.css", ["style.css", "text/css"]],
   ["/logo.png", ["logo.png", "image/png"]],
@@ -63,7 +72,10 @@ async function makeAnalysis(input) {
       if (offers.size < 200) {
         const id = randomUUID();
         offers.set(id, offer);
-        purchase = { id, provider: offer.name, payee: offer.payee, price: offer.price, canPay: research.hedera };
+        purchase = {
+          id, quoteId: offer.id, key: offer.key, provider: offer.name, payee: offer.payee, price: offer.price,
+          signer: offer.signer, expiry: offer.expiry, signature: offer.signature, canPay: research.hedera,
+        };
       }
     }
   }
@@ -72,20 +84,31 @@ async function makeAnalysis(input) {
 
 const server = createServer(async (request, response) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
-  response.setHeader("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  response.setHeader("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ethereum.reth.rs https://mainnet.base.org https://arb1.arbitrum.io https://mainnet.optimism.io https://11155111.rpc.thirdweb.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   const host = `http://${request.headers.host}`;
   const origin = request.headers.origin;
   if (!origins.has(host) || (origin && !origins.has(origin))) {
     return reply(response, 403, { error: "Use the local Jar Replay address." });
   }
-  const path = new URL(request.url, host).pathname;
+  const url = new URL(request.url, host);
+  const path = url.pathname;
   try {
-    const file = files.get(path);
+    const chunk = /^\/build\/([a-zA-Z0-9_.-]+-[A-Z0-9]{8}\.js)$/.exec(path);
+    const file = files.get(path) ?? (chunk ? [`build/${chunk[1]}`, "application/javascript"] : null);
     if (request.method === "GET" && file) {
       const [name, type] = file;
       const data = await readFile(new URL(`./public/${name}`, import.meta.url));
       response.writeHead(200, { "content-type": `${type}; charset=utf-8` });
       return response.end(data);
+    }
+    if (request.method === "GET" && path === "/api/assets/icon") {
+      const icon = await assetIcon(url.searchParams.get("chain"), url.searchParams.get("token"));
+      if (!icon) {
+        response.writeHead(404, { "cache-control": "public, max-age=300" });
+        return response.end();
+      }
+      response.writeHead(200, { "content-type": icon.type, "cache-control": "public, max-age=86400" });
+      return response.end(icon.bytes);
     }
     if (request.method === "GET" && path === "/api/sample") {
       return reply(response, 200, publicCase());
@@ -111,6 +134,9 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === "POST" && path === "/api/receipt") {
       return reply(response, 200, await liveReceipt(await readJson(request)));
+    }
+    if (request.method === "POST" && path === "/api/analyst/preview") {
+      return reply(response, 200, await previewQuote(await readJson(request)));
     }
     if (request.method === "POST" && path === "/api/research") {
       const input = await readJson(request);

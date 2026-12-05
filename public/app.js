@@ -3,12 +3,17 @@ const mandate = byId("mandate");
 const setup = byId("setup-form");
 const receipts = byId("receipt-form");
 const payButton = byId("research");
+const previewButton = byId("preview-quote");
 const headings = { setup: "Set up your workspace", payout: "Payout desk", assets: "Jar assets", receipts: "Payout receipts" };
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2, roundingMode: "ceil" });
+const billions = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, roundingMode: "ceil" });
+const smallAmount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
 const format = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
 const utc = new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 let linked = loadLocal("jar-replay.jar", null);
 let history = loadLocal("jar-replay.receipts", []);
 let account;
+let analysis;
 let activeTerms;
 let currentOffer;
 let revision = 0;
@@ -25,12 +30,59 @@ function saveLocal(key, value) {
 const time = (iso) => `${utc.format(new Date(iso))} UTC`;
 const shortHash = (value) => value.length > 18 ? `${value.slice(0, 8)}…${value.slice(-6)}` : value;
 function tokenNumber(value) {
-  const [whole, fractional = ""] = String(value).split(".");
-  const decimals = fractional.slice(0, 8).replace(/0+$/, "");
-  if (whole === "0" && !decimals && /[1-9]/.test(fractional)) return "<0.00000001";
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (decimals ? `.${decimals}` : "");
+  const number = Number(value);
+  if (number > 0 && number < 0.0001) return "<0.0001";
+  if (number < 1000) return smallAmount.format(number);
+  const formatted = compact.format(number);
+  return formatted.endsWith("T") ? `${billions.format(number / 1_000_000_000)}B` : formatted;
 }
-const amount = (value, symbol) => `${tokenNumber(value)} ${symbol}`;
+
+function exactAmount(value, symbol) {
+  const [whole, fraction] = String(value).split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${grouped}${fraction === undefined ? "" : `.${fraction}`} ${symbol}`;
+}
+
+function amountButton(value, symbol, showSymbol = true) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "amount-button";
+  const compactValue = tokenNumber(value);
+  button.textContent = showSymbol ? `${compactValue} ${symbol}` : compactValue;
+  button.setAttribute("aria-label", `${compactValue} ${symbol}, show exact amount`);
+  button.setAttribute("aria-haspopup", "dialog");
+  button.addEventListener("click", () => {
+    say("exact-amount", exactAmount(value, symbol));
+    byId("amount-dialog").showModal();
+  });
+  return button;
+}
+
+function amountText(id, value, symbol) {
+  byId(id).replaceChildren(amountButton(value, symbol));
+}
+
+function tokenMark(chainId, token) {
+  const mark = document.createElement("span");
+  mark.className = "token-mark";
+  mark.ariaHidden = "true";
+  mark.textContent = (token.symbol.match(/[A-Z0-9]/gi) || []).slice(0, 2).join("").toUpperCase() || "·";
+  const img = new Image(28, 28);
+  img.alt = "";
+  img.loading = "lazy";
+  img.addEventListener("load", () => img.classList.add("loaded"), { once: true });
+  img.addEventListener("error", () => img.remove(), { once: true });
+  img.src = `/api/assets/icon?chain=${chainId}&token=${encodeURIComponent(token.address)}`;
+  mark.append(img);
+  return mark;
+}
+
+function tokenLabel(chainId, token) {
+  const label = document.createElement("span");
+  label.className = "token-label";
+  label.append(tokenMark(chainId, token), token.symbol);
+  return label;
+}
 
 function hashText(id, value) {
   const element = byId(id);
@@ -39,7 +91,7 @@ function hashText(id, value) {
 }
 
 function showBalance(result) {
-  say("balance-value", amount(result.gross, result.token.symbol));
+  amountText("balance-value", result.gross, result.token.symbol);
   say("balance-asof", `Block ${format.format(result.block)}`);
 }
 
@@ -51,7 +103,7 @@ function say(id, value, error = false) {
 
 function setPage() {
   const name = location.hash.slice(1);
-  const page = Object.hasOwn(headings, name) ? name : linked ? "payout" : "setup";
+  const page = Object.hasOwn(headings, name) ? name : "setup";
   for (const view of Object.keys(headings)) byId(view).hidden = view !== page;
   for (const link of document.querySelectorAll(".tabs a")) {
     const current = link.hash === `#${page}`;
@@ -60,6 +112,9 @@ function setPage() {
     else link.removeAttribute("aria-current");
   }
   say("page-heading", headings[page]);
+  document.title = `Jar Replay · ${headings[page]}`;
+  byId("balance").hidden = !analysis || page !== "assets";
+  document.body.dataset.page = page;
 }
 
 async function api(path, data) {
@@ -73,7 +128,6 @@ async function api(path, data) {
 
 function updateWallet(next) {
   account = /^0x[0-9a-f]{40}$/i.test(next || "") ? next.toLowerCase() : null;
-  say("wallet", account ? `${account.slice(0, 6)}…${account.slice(-4)}` : "Connect wallet");
   if (!linked) return;
   const manages = [linked.owner, linked.configSetter].some((address) => address?.toLowerCase() === account);
   say("saved-access", !account ? "Viewer · connect wallet to check operator role" : manages ? "Jar operator" : "Viewer");
@@ -83,7 +137,7 @@ function renderLinked() {
   if (!linked) return;
   byId("saved-jar").hidden = false;
   say("saved-network", linked.chain);
-  say("saved-token", linked.token.symbol);
+  byId("saved-token").replaceChildren(tokenLabel(linked.chainId, linked.token));
   hashText("saved-address", linked.jar);
   hashText("saved-treasury", linked.treasury);
   updateWallet(account);
@@ -93,6 +147,9 @@ function resetAnalysis() {
   revision++;
   activityRevision++;
   activeTerms = undefined;
+  analysis = undefined;
+  byId("balance").hidden = true;
+  byId("review-dialog").close();
   currentOffer = undefined;
   byId("empty").hidden = false;
   byId("analysis").hidden = true;
@@ -107,7 +164,12 @@ function resetAnalysis() {
   say("asset-source", "Latest analysis");
   say("replay-status", "");
   say("receipt-status", "");
-  say("agent-note", "Analysis details appear here.");
+  byId("evidence").hidden = true;
+  byId("offer-proof").hidden = true;
+  byId("signed-quote").hidden = true;
+  byId("open-review").hidden = true;
+  say("ai-status", "Ready to review");
+  say("agent-note", "Checks for unpriced balances worth investigating.");
   say("research-note", "");
 }
 
@@ -146,52 +208,70 @@ function cells(container, values, kind = "td") {
   const row = document.createElement("tr");
   for (const value of values) {
     const cell = document.createElement(kind);
-    cell.textContent = value;
+    cell.append(value);
     row.append(cell);
   }
   container.append(row);
 }
 
 function renderAnalysis(result) {
+  analysis = result;
   const token = result.token.symbol;
   showBalance(result);
+  byId("balance").hidden = location.hash !== "#assets";
   const note = result.historical ? "Archival snapshot" : "Current snapshot";
   say("token-hint", `${token} payout`);
   say("replay-status", `${note} · ${time(result.at)} · Block ${format.format(result.block)}`);
   const names = { keep: "Keep current threshold", review: "Proposed threshold", hold: "Decision" };
   say("verdict-label", names[result.action]);
-  say("verdict", result.recommended === null ? "Hold for review" : amount(result.recommended, token));
+  if (result.recommended === null) say("verdict", "Hold for review");
+  else amountText("verdict", result.recommended, token);
   say("explanation", result.action === "hold"
     ? "The quoted inventory and cost reserve do not support this mandate at the snapshot."
     : "Supported by the quoted inventory at this block, after the cost reserve and protocol fee.");
   byId("evidence-head").replaceChildren();
   byId("prices").replaceChildren();
   cells(byId("evidence-head"), ["Current threshold", "Quoted proceeds", "After costs"], "th");
-  cells(byId("prices"), [amount(result.current, token), amount(result.gross, token), amount(result.ceiling, token)]);
+  cells(byId("prices"), [result.current, result.gross, result.ceiling].map((value) => amountButton(value, token)));
   byId("empty").hidden = true;
   byId("analysis").hidden = false;
   say("asset-source", result.chain);
   say("asset-status", `${result.inventorySource} · block ${format.format(result.block)}${result.omitted ? ` · ${result.omitted} beyond the quote limit` : ""}`);
   byId("asset-rows").replaceChildren();
   for (const asset of result.rows) {
-    cells(byId("asset-rows"), [
-      "", asset.amount === null ? "Unavailable" : tokenNumber(asset.amount),
-      asset.output === null ? "Unpriced or excluded" : amount(asset.output, token),
-    ]);
-    const cell = byId("asset-rows").lastElementChild.firstElementChild;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "asset-button";
-    button.textContent = asset.symbol;
+    button.append(tokenLabel(result.chainId, asset));
     button.title = asset.address;
     button.addEventListener("click", () => openActivity(result, asset));
-    cell.append(button);
+    cells(byId("asset-rows"), [
+      button,
+      asset.amount === null ? "Unavailable" : amountButton(asset.amount, asset.symbol, false),
+      asset.output === null ? "Unpriced or excluded" : amountButton(asset.output, token),
+    ]);
   }
+  say("ai-status", result.agent.source === "Replay rules" ? "Rule-based fallback" : "AI reviewed");
   say("agent-note", result.agent.note);
+  byId("open-review").hidden = false;
   currentOffer = result.purchase;
   payButton.hidden = !currentOffer?.canPay;
+  previewButton.hidden = Boolean(currentOffer);
+  byId("evidence").hidden = !result.agent.selected;
   if (currentOffer) {
-    say("research-note", `${currentOffer.provider}: ${format.format(currentOffer.price / 100_000_000)} test HBAR.`);
+    const { quoteId, key, provider, price, payee, signer, expiry, signature, canPay } = currentOffer;
+    byId("research-note").replaceChildren(`${provider} · `, researchAmount(price),
+      canPay ? "" : " · Testnet payer unavailable");
+    say("offer-id", quoteId);
+    say("offer-key", key);
+    say("offer-signer", signer);
+    say("offer-payee", payee);
+    say("offer-expiry", new Date(expiry).toISOString());
+    say("offer-signature", signature);
+    byId("offer-proof").hidden = false;
+  } else if (result.agent.selected) {
+    say("research-note", `Check an onchain quote for ${result.agent.selected.symbol}.`);
+    if (result.historical) previewButton.click();
   }
 }
 
@@ -215,7 +295,7 @@ async function openActivity(result, asset) {
     say("asset-detail-status", response.logs.length ? range : `No transfers · ${range}`);
     const events = byId("asset-events");
     for (const log of response.logs) {
-      cells(events, [log.direction, amount(log.amount, log.symbol), format.format(log.block), ""]);
+      cells(events, [log.direction, amountButton(log.amount, log.symbol), format.format(log.block), ""]);
       const link = document.createElement("a");
       link.href = log.explorer;
       link.target = "_blank";
@@ -238,28 +318,40 @@ function renderHistory() {
     link.href = receipt.explorer;
     link.target = "_blank";
     link.rel = "noopener";
-    link.textContent = `${amount(receipt.amount, receipt.symbol)} · ${time(receipt.timestamp)} ↗`;
-    row.append(link);
+    link.textContent = `${time(receipt.timestamp)} ↗`;
+    row.append(amountButton(receipt.amount, receipt.symbol), " · ", link);
     return row;
   });
   byId("history").replaceChildren(...entries);
 }
 
-byId("wallet").addEventListener("click", async () => {
-  if (!window.ethereum?.request) {
-    say("wallet-status", "Open Jar Replay in a browser with an Ethereum wallet to connect.", true);
-    return;
+window.addEventListener("jar-wallet-change", (event) => updateWallet(event.detail));
+
+byId("open-review").addEventListener("click", () => {
+  if (!analysis) return;
+  const { agent, at, block, chainId } = analysis;
+  byId("review-title").textContent = agent.source === "Replay rules" ? "Evidence review" : "AI review";
+  say("review-context", `Block ${format.format(block)} · ${time(at)}`);
+  say("review-note", agent.note);
+  const asset = agent.selected;
+  const detail = byId("review-asset");
+  detail.replaceChildren();
+  if (asset) {
+    detail.append(tokenLabel(chainId, asset), amountButton(asset.amount, asset.symbol));
   }
-  try {
-    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
-    updateWallet(accounts[0]);
-    say("wallet-status", account ? "Wallet connected" : "No account was selected.");
-  } catch {
-    say("wallet-status", "Wallet connection was not completed.", true);
-  }
+  byId("review-activity").hidden = !asset;
+  byId("review-dialog").showModal();
 });
-window.ethereum?.on?.("accountsChanged", (accounts) => updateWallet(accounts[0]));
-window.ethereum?.request?.({ method: "eth_accounts" }).then((accounts) => updateWallet(accounts[0])).catch(() => {});
+
+byId("review-activity").addEventListener("click", () => {
+  if (!analysis?.agent.selected) return;
+  byId("review-dialog").close();
+  location.hash = "assets";
+  setPage();
+  const detailTitle = byId("asset-detail-title");
+  openActivity(analysis, analysis.agent.selected);
+  detailTitle.focus();
+});
 
 setup.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -281,7 +373,10 @@ setup.addEventListener("submit", async (event) => {
     button.disabled = false;
   }
 });
-byId("sample").addEventListener("click", async () => {
+async function loadExample(button) {
+  const status = "setup-status";
+  if (button) button.disabled = true;
+  say(status, "");
   try {
     const example = await api("/api/sample");
     mandate.elements.mode.value = "sample";
@@ -296,10 +391,16 @@ byId("sample").addEventListener("click", async () => {
     syncMode();
     resetAnalysis();
     location.hash = "payout";
+    mandate.requestSubmit(byId("run"));
   } catch (error) {
-    say("setup-status", error.message, true);
+    say(status, error.message, true);
+  } finally {
+    if (button) button.disabled = false;
   }
-});
+}
+for (const button of document.querySelectorAll("[data-example]")) {
+  button.addEventListener("click", () => loadExample(button));
+}
 
 mandate.addEventListener("input", (event) => {
   if (event.target.name === "mode") syncMode();
@@ -323,27 +424,69 @@ mandate.addEventListener("submit", async (event) => {
   const runRevision = revision;
   const button = event.submitter;
   button.disabled = true;
-  say("replay-status", "Reading jar balances and quotes…");
+  say("replay-status", "Reading balances, quotes, and reviewing evidence…");
+  say("ai-status", "Reviewing…");
   try {
     const result = await api("/api/live", terms);
     if (runRevision !== revision) return;
     activeTerms = { ...terms, after: result.at };
     renderAnalysis(result);
   } catch (error) {
-    if (runRevision === revision) say("replay-status", error.message, true);
+    if (runRevision === revision) {
+      say("replay-status", error.message, true);
+      say("ai-status", "Ready to review");
+    }
   } finally {
     button.disabled = false;
   }
 });
 
+function showAnalystQuote(report, token) {
+  amountText("analyst-amount", report.netValue, token);
+  say("analyst-source", report.source);
+  say("analyst-verification", report.verification);
+  say("analyst-id", report.id);
+  say("analyst-signer", report.signer);
+  say("analyst-key", report.key);
+  say("analyst-signature", report.signature);
+  byId("signed-quote").hidden = false;
+}
+
+previewButton.addEventListener("click", async () => {
+  const run = analysis;
+  const asset = run?.agent.selected;
+  if (!asset) return;
+  previewButton.disabled = true;
+  say("research-note", `Quoting ${asset.symbol} at block ${format.format(run.block)}…`);
+  try {
+    const report = await api("/api/analyst/preview", {
+      chainId: run.chainId, block: run.block, jar: run.jar, asset: asset.address,
+      balance: asset.amount, resource: run.token.address,
+    });
+    if (run !== analysis) return;
+    showAnalystQuote(report, run.token.symbol);
+    say("research-note", "Preview signed by the local analyst.");
+    previewButton.hidden = true;
+  } catch (error) {
+    if (run === analysis) say("research-note", error.message, true);
+  } finally {
+    previewButton.disabled = false;
+  }
+});
+
+function researchAmount(tinybars) {
+  return amountButton((tinybars / 100_000_000).toFixed(8).replace(/\.?0+$/, ""), "test HBAR");
+}
+
 payButton.addEventListener("click", async () => {
   const offer = currentOffer;
-  if (!offer?.canPay || !window.confirm(`Pay ${format.format(offer.price / 100_000_000)} test HBAR to ${offer.provider} (${offer.payee}) for a quote?`)) return;
+  if (!offer?.canPay || !window.confirm(`Pay ${exactAmount((offer.price / 100_000_000).toFixed(8), "test HBAR")} to ${offer.provider} (${offer.payee}) for a quote?`)) return;
   payButton.disabled = true;
   try {
     const { report } = await api("/api/research", { id: offer.id, confirm: true });
     if (offer !== currentOffer) return;
-    say("research-note", `Signed quote received. Cost: ${format.format(report.price / 100_000_000)} test HBAR.`);
+    showAnalystQuote(report, analysis.token.symbol);
+    byId("research-note").replaceChildren(`${report.provider} · `, researchAmount(report.price));
     byId("research-link").href = report.explorer;
     byId("research-link").hidden = false;
   } catch (error) {
@@ -368,7 +511,7 @@ receipts.addEventListener("submit", async (event) => {
     if (receiptRevision !== revision || receipts.elements.transaction.value.trim() !== transaction) return;
     say("receipt-status", receipt.matchesMandate === null ? "Verified transfer" : receipt.matchesMandate
       ? "Matches the payout mandate" : "Outside the payout mandate");
-    say("paid", amount(receipt.amount, receipt.symbol));
+    amountText("paid", receipt.amount, receipt.symbol);
     say("receipt-summary", `${time(receipt.timestamp)} · Block ${format.format(receipt.block)}`);
     hashText("receipt-hash", receipt.tx);
     byId("receipt-link").href = receipt.explorer;
@@ -391,6 +534,11 @@ if (linked) {
   renderLinked();
   fillJar(linked);
 }
+document.querySelector(".skip").addEventListener("click", (event) => {
+  event.preventDefault();
+  byId("workspace").focus();
+});
 window.addEventListener("hashchange", setPage);
 setPage();
 renderHistory();
+if (location.hash === "#example") loadExample();

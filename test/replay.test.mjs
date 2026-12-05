@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseTokenAmount, recommendLive } from "../src/live.mjs";
-import { acceptsPayment } from "../src/research.mjs";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { acceptsPayment, evidenceRequest, verifyReport } from "../src/research.mjs";
+import { signedQuote } from "../src/analyst.mjs";
+import { mirrorTransactionId } from "../src/hedera-settlement.mjs";
 import { network } from "../src/contracts.mjs";
 import { evidencePrompt } from "../src/bedrock.mjs";
 
@@ -31,5 +34,24 @@ test("requires the exact testnet network, asset, amount and approved payee", () 
 test("the Bedrock prompt exposes only the read-only evidence tool", () => {
   const { input } = evidencePrompt({ block: "1", candidates: [] });
   assert.ok(input.inferenceConfig.maxTokens <= 200);
+  assert.deepEqual(input.toolConfig.toolChoice, { tool: { name: "inspect_unpriced_asset" } });
   assert.deepEqual(input.toolConfig.tools.map(({ toolSpec }) => toolSpec.name), ["inspect_unpriced_asset"]);
+});
+
+test("analyst signatures bind the exact quote and its evidence request", async () => {
+  const signer = privateKeyToAccount(generatePrivateKey());
+  const request = evidenceRequest({
+    jar: "0x00000000000000000000000000000000000000Aa",
+    asset: "0x0000000000000000000000000000000000000001",
+    resource: "0x0000000000000000000000000000000000000002",
+    balance: "2.123456789012345678", block: "123", chainId: 1,
+  });
+  assert.equal(evidenceRequest({ ...request, jar: request.jar.toUpperCase() }).key, request.key);
+  assert.notEqual(evidenceRequest({ ...request, block: "124" }).key, request.key);
+  const report = await signedQuote({ request, netValue: "1.999999999999999999", source: "Uniswap" }, "quote-1", signer);
+  assert.equal(await verifyReport(report, signer.address), true);
+  assert.equal(await verifyReport({ ...report, netValue: "2" }, signer.address), false);
+  assert.equal(await verifyReport({ ...report, key: "a".repeat(64) }, signer.address), false);
+  assert.equal(mirrorTransactionId("0.0.7162784@1796503977.476430417"), "0.0.7162784-1796503977-476430417");
+  assert.throws(() => mirrorTransactionId("../other-network"), /transaction ID/);
 });
