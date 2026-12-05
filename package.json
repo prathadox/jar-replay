@@ -1,0 +1,30 @@
+{
+  "name": "jar-replay",
+  "version": "1.0.0",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "dev": "node --env-file-if-exists=.env server.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prathadox/jar-replay.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/prathadox/jar-replay/issues"
+  },
+  "homepage": "https://github.com/prathadox/jar-replay#readme",
+  "private": true,
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1185.0",
+    "@fontsource-variable/hanken-grotesk": "^5.3.0",
+    "@x402/core": "^2.33.0",
+    "@x402/hedera": "^2.33.0",
+    "viem": "^2.58.10"
+  }
+}

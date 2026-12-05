@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jar Replay · Payout desk</title>
+  <link rel="icon" href="/logo.png">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to workspace</a>
+  <aside class="sidebar">
+    <a class="brand" href="/"><img src="/logo.png" alt="" width="36" height="36">Jar Replay</a>
+    <nav aria-label="Workspace" class="tabs">
+      <a class="active" href="#setup"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v10h14V10M9 20v-6h6v6"/></svg> Setup</a>
+      <a href="#payout"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9h1m10 6h1"/></svg> Payout desk</a>
+      <a href="#assets"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="2"/><path d="M4 13h16M4 17h16M4 21h16"/></svg> Assets</a>
+      <a href="#receipts"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6m-6 4h6"/></svg> Receipts</a>
+    </nav>
+  </aside>
+  <div class="main">
+    <main id="workspace">
+      <header class="page-top">
+        <h1 id="page-heading">Set up your workspace</h1>
+        <button class="secondary" id="wallet" type="button">Connect wallet</button>
+      </header>
+      <section class="balance-bar"><div><span>Quoted jar balance</span><strong id="balance-value">—</strong></div><span id="balance-asof"></span></section>
+      <p id="wallet-status" class="hint" role="status"></p>
+      <section id="setup" class="view setup-view">
+        <section class="panel setup-card">
+          <div class="setup-intro">
+            <img src="/logo.png" alt="" width="76" height="76">
+            <div><h2>Link a fee jar</h2><p>Connect a Uniswap Token Jar to track its fees and reconcile payouts.</p></div>
+          </div>
+          <form id="setup-form">
+            <label>Network<select name="chainId"><option value="1">Ethereum</option><option value="8453">Base</option><option value="42161">Arbitrum</option><option value="10">OP Mainnet</option><option value="11155111">Ethereum Sepolia testnet</option></select></label>
+            <label>Jar address<input name="jar" required autocomplete="off" spellcheck="false" class="mono" placeholder="0x…"></label>
+            <div class="setup-actions"><button class="primary" type="submit">Link jar</button><button class="secondary" id="sample" type="button">Explore historical example</button></div>
+          </form>
+          <p id="setup-status" class="hint" role="status"></p>
+        </section>
+        <section id="saved-jar" class="panel" hidden>
+          <div class="panel-heading"><h2>Linked jar</h2></div>
+          <dl class="details-list"><dt>Network</dt><dd id="saved-network"></dd><dt>Payout token</dt><dd id="saved-token"></dd><dt>Address</dt><dd id="saved-address" class="mono"></dd><dt>Treasury</dt><dd id="saved-treasury" class="mono"></dd><dt>Your access</dt><dd id="saved-access"></dd></dl>
+        </section>
+      </section>
+      <section id="payout" class="view grid" hidden>
+        <section class="panel mandate-panel">
+          <div class="panel-heading"><h2>Payout mandate</h2></div>
+          <form id="mandate">
+            <div class="fields source-fields">
+              <label>Mode<select name="mode"><option value="live" selected>Live jar</option><option value="sample">Historical example</option></select></label>
+              <label>Network<select name="chainId"><option value="1">Ethereum</option><option value="8453">Base</option><option value="42161">Arbitrum</option><option value="10">OP Mainnet</option><option value="11155111">Ethereum Sepolia testnet</option></select></label>
+            </div>
+            <label>Jar address<input required name="jar" pattern="0[xX][0-9a-fA-F]{40}" autocomplete="off" spellcheck="false" class="mono" placeholder="0x…"></label>
+            <div class="inline"><button type="button" class="tertiary" id="inspect">Read contract</button><span class="hint" id="token-hint" role="status"></span></div>
+            <div class="fields">
+              <label>Deadline (UTC)<input required name="deadline" type="datetime-local"></label>
+              <label>Minimum payout<input required name="floor" type="number" min="0" step="any" placeholder="Amount"></label>
+            </div>
+            <label>Cost reserve<input name="reserve" required type="number" min="0" step="any" placeholder="In the payout token"></label>
+            <details>
+              <summary>Analysis settings</summary>
+              <label>Token addresses<input name="assets" placeholder="Optional · comma-separated" spellcheck="false"></label>
+              <label>Research cap (test HBAR)<input name="research" type="number" min="0" max="1" step="0.00000001" value="0"></label>
+            </details>
+            <button class="primary" type="submit" id="run">Analyze jar <span aria-hidden="true">→</span></button>
+          </form>
+        </section>
+        <section class="panel recommendation" aria-labelledby="recommendation-title">
+          <div class="panel-heading"><h2 id="recommendation-title">Recommendation</h2><span id="analysis-mode" class="chip">Live</span></div>
+          <p id="replay-status" class="hint" role="status"></p>
+          <div class="empty" id="empty"><img src="/logo.png" alt="" width="58" height="58"><p>Run an analysis to see what the jar can pay.</p></div>
+          <div id="analysis" hidden>
+            <div class="metric"><span id="verdict-label">Proposed threshold</span><strong id="verdict"></strong><p id="explanation"></p></div>
+            <div class="table-scroll"><table><thead id="evidence-head"></thead><tbody id="prices"></tbody></table></div>
+          </div>
+        </section>
+        <section class="panel" id="evidence">
+          <div class="panel-heading"><h2>Evidence</h2></div>
+          <p id="agent-note" class="hint">Analysis details appear here.</p><p id="research-note" class="hint"></p>
+          <button type="button" id="research" class="primary" hidden>Approve testnet research</button>
+          <a id="research-link" hidden target="_blank" rel="noopener">View Hedera payment ↗</a>
+        </section>
+      </section>
+      <section id="assets" class="view" hidden>
+        <section class="panel">
+          <div class="panel-heading"><h2>Jar inventory</h2><span id="asset-source" class="chip">Latest analysis</span></div>
+          <p id="asset-status" class="hint" role="status">Run an analysis to load the jar's token balances.</p>
+          <div class="table-scroll"><table><thead><tr><th>Asset</th><th>Balance</th><th>Quoted proceeds</th></tr></thead><tbody id="asset-rows"></tbody></table></div>
+        </section>
+        <section id="asset-detail" class="panel" hidden>
+          <div class="panel-heading"><h2 id="asset-detail-title">Asset activity</h2></div>
+          <p id="asset-detail-status" class="hint" role="status"></p>
+          <div class="table-scroll"><table><thead><tr><th>Direction</th><th>Amount</th><th>Block</th><th>Transaction</th></tr></thead><tbody id="asset-events"></tbody></table></div>
+        </section>
+      </section>
+      <section id="receipts" class="view" hidden>
+        <section class="panel" id="receipt">
+          <div class="panel-heading"><h2>Payout receipt</h2></div>
+          <form id="receipt-form">
+            <label>Transaction hash<input name="transaction" required pattern="0[xX][0-9a-fA-F]{64}" autocomplete="off" spellcheck="false" class="mono" placeholder="0x…"></label>
+            <button class="secondary" type="submit">Verify payout</button>
+          </form>
+          <p id="receipt-status" class="hint" role="status"></p>
+          <div id="receipt-data" hidden>
+            <div class="metric"><span>Verified payout</span><strong id="paid"></strong><p id="receipt-summary"></p><p id="receipt-hash" class="mono"></p></div>
+            <a id="receipt-link" target="_blank" rel="noopener">Open transaction ↗</a>
+          </div>
+        </section>
+        <section class="panel receipt-history">
+          <div class="panel-heading"><h2>Verified activity</h2></div>
+          <p id="history-empty" class="hint">Verified payouts appear here.</p>
+          <ul id="history"></ul>
+        </section>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
