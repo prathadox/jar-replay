@@ -2,6 +2,18 @@
 
 This handoff covers one live fee-jar payout on Ethereum Sepolia (chain ID `11155111`).
 
+## Local dashboard and Bedrock key
+
+Install Node.js 22 or newer, run `npm ci`, and copy [.env.example](../.env.example) to `.env` if you do not already have one. Put the short-term key you receive privately in your local `.env`:
+
+```dotenv
+AWS_BEARER_TOKEN_BEDROCK=replace_with_the_short_term_key
+AWS_REGION=us-east-1
+BEDROCK_MODEL_ID=us.amazon.nova-micro-v1:0
+```
+
+Run `npm run dev` and open [Jar Replay](http://localhost:4178/). Choose **Try a historical payout**. The recommendation card should show **AI reviewed** after the Bedrock request succeeds. Restart the server after replacing an expired key. Keep the key in your gitignored `.env`.
+
 ## Deploy and configure the jar
 
 - [ ] Deploy or link a Token Jar and ExchangeReleaser. Confirm `jar.releaser()` returns the releaser and `releaser.TOKEN_JAR()` returns the jar. Use the [Solidity interfaces](../interfaces/IJarReplayExternal.sol) and [contract reader](../src/contracts.mjs) to check compatibility.
