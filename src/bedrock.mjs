@@ -1,7 +1,7 @@
 import { zeroAddress } from "viem";
 import { BedrockRuntimeClient, ConverseCommand } from "@aws-sdk/client-bedrock-runtime";
 
-const modelId = process.env.BEDROCK_MODEL_ID ?? "us.amazon.nova-micro-v1:0";
+const modelId = process.env.BEDROCK_MODEL_ID ?? "deepseek.v3.2";
 const client = modelId && new BedrockRuntimeClient({ region: process.env.AWS_REGION || "us-east-1", maxAttempts: 1 });
 
 export function evidencePrompt(snapshot) {
@@ -18,7 +18,7 @@ export function evidencePrompt(snapshot) {
     ].join(" ") }],
     messages: [{ role: "user", content: [{ text: JSON.stringify(snapshot) }] }],
     toolConfig: {
-      toolChoice: { tool: { name: "inspect_unpriced_asset" } },
+      toolChoice: modelId === "deepseek.v3.2" ? { auto: {} } : { tool: { name: "inspect_unpriced_asset" } },
       tools: [{ toolSpec: {
         name: "inspect_unpriced_asset",
         description: "Select one numbered unpriced asset to collect offers, or return 0 for no follow-up.",

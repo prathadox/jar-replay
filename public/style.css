@@ -139,5 +139,29 @@ dialog p {margin:8px 0;color:var(--muted)}
 .amount-button:hover,.amount-button:focus-visible {color:var(--red);text-decoration-style:solid}
 #exact-amount {font-size:clamp(15px, 4vw, 21px);color:var(--ink);overflow-wrap:anywhere;user-select:all}
 
+.replay-shortcut {display:inline-flex;align-items:center;text-decoration:none;font-weight:680;font-size:13px}
+.replay-view {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
+#price-replay-results {min-width:0}
+.replay-intro {max-width:760px;margin-bottom:12px!important}
+.price-scenarios {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:13px}
+.price-scenario {border:1px solid var(--line);border-radius:12px;background:#fdf9f6;padding:15px;min-width:0}
+.price-scenario h3 {font-size:16px;margin:0 0 9px}
+.replay-status-chip {display:inline-block;border-radius:100px;padding:4px 9px;font-size:11px;font-weight:700;margin-bottom:10px}
+.replay-status-chip.positive {background:#e5f1eb;color:#245b43}
+.replay-status-chip.incomplete {background:#fff0d9;color:#704b12}
+.replay-metrics {display:grid;gap:7px;margin:0}
+.replay-metrics div {display:flex;justify-content:space-between;gap:12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.replay-metrics dt {color:var(--muted);font-size:12px}
+.replay-metrics dd {margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:680}
+.price-scenario p {font-size:13px;margin:10px 0 0;color:var(--ink)}
+.price-scenario .replay-model-note {font-size:12px;color:var(--muted)}
+.replay-residual {display:grid;gap:4px;margin-top:11px!important;padding:9px 10px;background:var(--light);border-radius:8px;font-size:12px!important;overflow-wrap:anywhere}
+.observed-release {display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:5px 0 12px;padding:12px;background:var(--light);border-radius:10px;color:var(--deep)}
+.observed-release strong {font-size:16px}
+.observed-release span {font-size:12px;color:var(--muted)}
+.replay-evidence summary {cursor:pointer;font-weight:680;color:var(--deep)}
+.replay-evidence[open] summary {margin-bottom:13px}
+@media(max-width:730px) {.price-scenarios {grid-template-columns:1fr}.replay-metrics div {align-items:start}.replay-metrics dd {max-width:55%;overflow-wrap:anywhere}}
+
 #preview-quote {margin-top:10px}
 #offer-proof,#signed-quote details {max-width:680px}

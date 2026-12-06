@@ -34,7 +34,8 @@ test("requires the exact testnet network, asset, amount and approved payee", () 
 test("the Bedrock prompt exposes only the read-only evidence tool", () => {
   const { input } = evidencePrompt({ block: "1", candidates: [] });
   assert.ok(input.inferenceConfig.maxTokens <= 200);
-  assert.deepEqual(input.toolConfig.toolChoice, { tool: { name: "inspect_unpriced_asset" } });
+  assert.deepEqual(input.toolConfig.toolChoice, input.modelId === "deepseek.v3.2"
+    ? { auto: {} } : { tool: { name: "inspect_unpriced_asset" } });
   assert.deepEqual(input.toolConfig.tools.map(({ toolSpec }) => toolSpec.name), ["inspect_unpriced_asset"]);
 });
 
