@@ -17,6 +17,7 @@
     <nav aria-label="Workspace" class="tabs">
       <a href="#setup"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v10h14V10M9 20v-6h6v6"/></svg> Setup</a>
       <a href="#payout"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9h1m10 6h1"/></svg> Payout desk</a>
+      <a href="#replay"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.34-5.66L4 8.5"/><path d="M4 4v4.5h4.5M12 7v5l3 2"/></svg> Price replay</a>
       <a href="#assets"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="2"/><path d="M4 13h16M4 17h16M4 21h16"/></svg> Assets</a>
       <a href="#receipts"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6m-6 4h6"/></svg> Receipts</a>
     </nav>
@@ -40,7 +41,7 @@
           <form id="setup-form">
             <label>Network<select name="chainId"><option value="1">Ethereum</option><option value="8453">Base</option><option value="42161">Arbitrum</option><option value="10">OP Mainnet</option><option value="11155111">Ethereum Sepolia testnet</option></select></label>
             <label>Jar address<input name="jar" required autocomplete="off" spellcheck="false" class="mono" placeholder="0x…"></label>
-            <div class="setup-actions"><button class="primary" type="submit">Link jar</button><button class="secondary" data-example type="button">Explore historical example</button></div>
+            <div class="setup-actions"><button class="primary" type="submit">Link jar</button><button class="secondary" data-example type="button">Explore historical example</button><a class="secondary replay-shortcut" href="#replay">Compare two prices</a></div>
           </form>
           <p id="setup-status" class="hint" role="status"></p>
         </section>
@@ -104,6 +105,47 @@
           </section>
           <a id="research-link" hidden target="_blank" rel="noopener">View Hedera payment ↗</a>
         </section>
+      </section>
+      <section id="replay" class="view replay-view" hidden>
+        <section class="panel">
+          <div class="panel-heading"><h2>Compare two asking prices</h2><span class="chip">Ethereum · pinned history</span></div>
+          <p class="replay-intro">Test two USDG prices against the same fee-jar snapshots. The only available price route is USDC → USDG; unpriced tokens stay visible in the inventory.</p>
+          <form id="price-replay-form">
+            <div class="fields">
+              <label>First asking price (USDG)<input name="priceA" type="number" min="0.000001" step="0.000001" value="5700" required></label>
+              <label>Second asking price (USDG)<input name="priceB" type="number" min="0.000001" step="0.000001" value="10000" required></label>
+            </div>
+            <div class="fields">
+              <label>Cash deadline (UTC)<input name="deadline" type="datetime-local" value="2026-11-09T18:00" required></label>
+              <label>Assumed buyer costs (USDG)<input name="buyerCost" type="number" min="0" step="0.000001" value="25" required></label>
+            </div>
+            <p class="hint">The starter comparison assumes 25 USDG in buyer costs; change it to your estimate. This is not a measured fee. Recorded route gas estimates and the actual release transaction cost are shown separately; they are not converted or included here.</p>
+            <button class="primary" type="submit" id="run-price-replay">Replay both prices <span aria-hidden="true">→</span></button>
+          </form>
+          <p id="price-replay-status" class="hint" role="status"></p>
+        </section>
+        <div id="price-replay-results" hidden>
+          <section class="panel">
+            <div class="panel-heading"><h2>Price evidence</h2><span class="chip">Conditional model · no actual fill asserted</span></div>
+            <p id="price-replay-coverage" class="hint"></p>
+            <div class="price-scenarios">
+              <article class="price-scenario" id="price-scenario-a"></article>
+              <article class="price-scenario" id="price-scenario-b"></article>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><h2>Pinned snapshots</h2><span id="replay-deadline" class="chip"></span></div>
+            <p class="hint">Sparse checks only. The gaps between these blocks were not replayed.</p>
+            <div class="table-scroll"><table><thead><tr><th>Time (UTC)</th><th>Block</th><th>Direct USDG</th><th>USDC → USDG</th><th>Quote gas estimate</th><th>Block base fee</th><th>Estimated base fee (ETH)</th></tr></thead><tbody id="price-snapshots"></tbody></table></div>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><h2>Observed cash and remaining assets</h2></div>
+            <div id="observed-release" class="observed-release"></div>
+            <p id="remaining-coverage" class="hint"></p>
+            <div class="table-scroll"><table><thead><tr><th>Asset</th><th>At latest checkpoint</th><th id="remaining-after-label">Later observed balance</th></tr></thead><tbody id="replay-assets"></tbody></table></div>
+          </section>
+          <details class="panel replay-evidence"><summary>Quote, cost, and coverage details</summary><dl class="details-list"><dt>Archive reads</dt><dd>Ethereum state at pinned blocks</dd><dt>Quote</dt><dd>Uniswap v4 Quoter · exact USDC balance into USDG</dd><dt>Pool</dt><dd id="replay-pool" class="mono"></dd><dt>Quoter</dt><dd id="replay-quoter" class="mono"></dd><dt>Route cost</dt><dd>Estimated base-fee component only (gas estimate × block base fee). Excludes priority fee and transfer costs; shown as evidence, not deducted from the USDG cost reserve.</dd><dt>Release cost</dt><dd id="release-cost"></dd><dt>Missing prices</dt><dd>USDT, LINK, and native ETH at the selected checkpoints</dd><dt>Coverage</dt><dd>Tracked tokens only; other tokens and activity between snapshots are not reconstructed</dd></dl></details>
+        </div>
       </section>
       <section id="assets" class="view" hidden>
         <section class="panel">

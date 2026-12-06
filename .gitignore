@@ -2,6 +2,9 @@ node_modules/
 .env
 .env.*
 !.env.example
+!.env.analyst.example
+!.env.bootstrap.example
+!.env.ens.example
 .DS_Store
 
 .purchases/

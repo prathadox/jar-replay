@@ -1,8 +1,9 @@
 import { zeroAddress } from "viem";
 import { BedrockRuntimeClient, ConverseCommand } from "@aws-sdk/client-bedrock-runtime";
 
-const modelId = process.env.BEDROCK_MODEL_ID ?? "us.amazon.nova-micro-v1:0";
+const modelId = process.env.BEDROCK_MODEL_ID ?? "deepseek.v3.2";
 const client = modelId && new BedrockRuntimeClient({ region: process.env.AWS_REGION || "us-east-1", maxAttempts: 1 });
+const deepSeek = modelId === "deepseek.v3.2";
 
 export function evidencePrompt(snapshot) {
   return new ConverseCommand({
@@ -10,7 +11,7 @@ export function evidencePrompt(snapshot) {
     system: [{ text: [
       "You are Jar Replay's treasury evidence analyst. The supplied blockchain facts are measurements.",
       "A missing route does not imply an asset has zero value. A quoted subtotal is not a prediction.",
-      "The policy result is authoritative. Call the tool exactly once.",
+      "The policy result is authoritative. Respond with exactly one tool call and no explanatory text.",
       "When the decision is review or hold and the deadline has not passed at the snapshot, select the single unpriced ERC-20 balance that is most plausibly material to the payout. Give priority to a meaningful balance denominated in a recognizable stablecoin when the payout asset is also a stablecoin. Account for the distinction between a token quantity and its value.",
       "Use candidateIndex 0 if the decision is keep, the deadline preceded the snapshot, or no candidate is plausibly material.",
       "Never invent a number, change the policy result, choose a payout recipient, or request that money be spent.",
@@ -18,14 +19,14 @@ export function evidencePrompt(snapshot) {
     ].join(" ") }],
     messages: [{ role: "user", content: [{ text: JSON.stringify(snapshot) }] }],
     toolConfig: {
-      toolChoice: { tool: { name: "inspect_unpriced_asset" } },
+      toolChoice: deepSeek ? { auto: {} } : { tool: { name: "inspect_unpriced_asset" } },
       tools: [{ toolSpec: {
         name: "inspect_unpriced_asset",
         description: "Select one numbered unpriced asset to collect offers, or return 0 for no follow-up.",
         inputSchema: { json: { type: "object", properties: { candidateIndex: { type: "integer" } }, required: ["candidateIndex"] } },
       } }],
     },
-    inferenceConfig: { maxTokens: 160, temperature: 0 },
+    inferenceConfig: { maxTokens: deepSeek ? 512 : 160, temperature: 0 },
   });
 }
 
@@ -43,7 +44,7 @@ export async function assessEvidence(input, result) {
       quotedSubtotal: result.gross, decision: result.action,
       candidates: candidates.map((row, index) => ({ candidateIndex: index + 1, symbol: row.symbol, amount: row.amount })),
     });
-    const { output } = await client.send(command, { abortSignal: AbortSignal.timeout(8500) });
+    const { output } = await client.send(command, { abortSignal: AbortSignal.timeout(deepSeek ? 15000 : 8500) });
     const content = output?.message?.content ?? [];
     const tool = content.find((entry) => entry.toolUse?.name === "inspect_unpriced_asset")?.toolUse;
     const index = tool?.input?.candidateIndex;

@@ -12,7 +12,14 @@
     "build": "esbuild public/wallet.jsx --bundle --minify --splitting --format=esm --outdir=public/build",
     "predev": "npm run build",
     "prestart": "npm run build",
-    "analyst": "node --env-file-if-exists=.env analyst-server.mjs"
+    "analyst": "node --env-file-if-exists=.env.analyst analyst-server.mjs",
+    "paid-preflight": "node --env-file-if-exists=.env scripts/paid-research-preflight.mjs",
+    "paid-credentials": "node scripts/create-paid-research-credentials.mjs",
+    "paid-configure": "node --env-file-if-exists=.env.ens --env-file-if-exists=.env.analyst scripts/configure-paid-env.mjs",
+    "hedera-bootstrap": "node --env-file-if-exists=.env.bootstrap scripts/hedera-bootstrap.mjs",
+    "ens-roster": "node --env-file-if-exists=.env.ens --env-file-if-exists=.env.analyst scripts/publish-ens-roster.mjs",
+    "paid-smoke": "node --env-file-if-exists=.env scripts/paid-quote-smoke.mjs",
+    "paid-verify": "node --env-file-if-exists=.env scripts/verify-paid-ledger.mjs"
   },
   "repository": {
     "type": "git",

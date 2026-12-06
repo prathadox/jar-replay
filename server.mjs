@@ -11,9 +11,21 @@ import { formatUnits } from "viem";
 import { assetActivity } from "./src/asset-activity.mjs";
 import { previewQuote } from "./src/analyst.mjs";
 import { assetIcon } from "./src/asset-icon.mjs";
+import { compareHistoricalPrices } from "./src/price-replay.mjs";
 
 const port = Number(process.env.PORT || 4178);
-const origins = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]);
+const publicOrigin = process.env.JAR_REPLAY_PUBLIC_ORIGIN;
+if (publicOrigin) {
+  const url = new URL(publicOrigin);
+  if (url.protocol !== "https:" || url.origin !== publicOrigin) {
+    throw new Error("Set JAR_REPLAY_PUBLIC_ORIGIN to an HTTPS origin.");
+  }
+}
+const origins = new Map([
+  [`localhost:${port}`, `http://localhost:${port}`],
+  [`127.0.0.1:${port}`, `http://127.0.0.1:${port}`],
+]);
+if (publicOrigin) origins.set(new URL(publicOrigin).host, publicOrigin);
 const offers = new Map();
 const files = new Map([
   ["/", ["index.html", "text/html"]],
@@ -52,6 +64,9 @@ function reply(response, status, body) {
 
 async function makeAnalysis(input) {
   const result = await liveAnalysis(input);
+  if (publicOrigin) {
+    return { ...result, agent: { source: "Replay rules", selected: null, note: "Use the analysis and onchain receipt to evaluate the payout." }, purchase: null };
+  }
   const agent = await assessEvidence(input, result);
   const research = researchReady();
   const researchCap = input.researchCap ?? 0;
@@ -85,10 +100,9 @@ async function makeAnalysis(input) {
 const server = createServer(async (request, response) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ethereum.reth.rs https://mainnet.base.org https://arb1.arbitrum.io https://mainnet.optimism.io https://11155111.rpc.thirdweb.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
-  const host = `http://${request.headers.host}`;
-  const origin = request.headers.origin;
-  if (!origins.has(host) || (origin && !origins.has(origin))) {
-    return reply(response, 403, { error: "Use the local Jar Replay address." });
+  const host = origins.get(request.headers.host);
+  if (!host || (request.headers.origin && request.headers.origin !== host)) {
+    return reply(response, 403, { error: "Use the configured Jar Replay address." });
   }
   const url = new URL(request.url, host);
   const path = url.pathname;
@@ -113,6 +127,9 @@ const server = createServer(async (request, response) => {
     if (request.method === "GET" && path === "/api/sample") {
       return reply(response, 200, publicCase());
     }
+    if (request.method === "POST" && path === "/api/price-replay") {
+      return reply(response, 200, compareHistoricalPrices(await readJson(request)));
+    }
     if (request.method === "POST" && path === "/api/jar") {
       const input = await readJson(request);
       const context = network(input.chainId);
@@ -136,9 +153,11 @@ const server = createServer(async (request, response) => {
       return reply(response, 200, await liveReceipt(await readJson(request)));
     }
     if (request.method === "POST" && path === "/api/analyst/preview") {
+      if (publicOrigin) return reply(response, 403, { error: "Run Jar Replay locally to request an analyst preview." });
       return reply(response, 200, await previewQuote(await readJson(request)));
     }
     if (request.method === "POST" && path === "/api/research") {
+      if (publicOrigin) return reply(response, 403, { error: "Run Jar Replay locally to purchase research." });
       const input = await readJson(request);
       const pending = offers.get(input?.id);
       if (!pending || input.confirm !== true) throw new InputError("A current, explicitly approved research offer is required.");
@@ -161,4 +180,5 @@ const server = createServer(async (request, response) => {
     return reply(response, 502, { error: "The configured data service did not respond. Try again." });
   }
 });
-server.listen(port, "127.0.0.1", () => console.log(`Jar Replay is ready at http://localhost:${port}`));
+const bindAddress = publicOrigin ? process.env.JAR_REPLAY_BIND_ADDRESS || "127.0.0.1" : "127.0.0.1";
+server.listen(port, bindAddress, () => console.log(`Jar Replay is ready at ${publicOrigin || `http://localhost:${port}`}`));

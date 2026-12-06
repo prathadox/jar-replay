@@ -133,16 +133,21 @@ export async function purchaseEvidence(offer, onCommit) {
       mirrorTransactionId(settlement.transaction) !== expectedTransaction) {
     throw new Error("A valid Hedera testnet settlement ID was missing.");
   }
-  const order = { state: "reported-settlement", tx: settlement.transaction, price: offer.price, provider: offer.name };
+  const order = {
+    state: "reported-settlement", tx: settlement.transaction, price: offer.price, provider: offer.name,
+    payer, payee: offer.payee,
+  };
   await writeFile(path, JSON.stringify(order));
   const report = await result.json();
   if (report?.id !== offer.id || report.key !== offer.key || !await verifyReport(report, offer.signer)) {
     throw new Error("Payment was reported settled, but the evidence could not be verified. Check the local ledger.");
   }
+  await writeFile(path, JSON.stringify({ ...order, state: "report-verified", report }));
   const transaction = await verifyHederaTransfer(settlement.transaction, { payer, payee: offer.payee, price: offer.price });
   await writeFile(path, JSON.stringify({ ...order, state: "verified", report }));
   return {
-    ...report, price: offer.price, provider: offer.name, signer: offer.signer, verification: "ENS and Hedera verified",
+    ...report, price: offer.price, provider: offer.name, signer: offer.signer,
+    verification: offer.direct ? "Direct signer and Hedera verified" : "ENS and Hedera verified",
     explorer: `https://hashscan.io/testnet/transaction/${encodeURIComponent(transaction)}`,
   };
 }

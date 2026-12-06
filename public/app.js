@@ -2,9 +2,10 @@ const byId = (id) => document.getElementById(id);
 const mandate = byId("mandate");
 const setup = byId("setup-form");
 const receipts = byId("receipt-form");
+const priceReplay = byId("price-replay-form");
 const payButton = byId("research");
 const previewButton = byId("preview-quote");
-const headings = { setup: "Set up your workspace", payout: "Payout desk", assets: "Jar assets", receipts: "Payout receipts" };
+const headings = { setup: "Set up your workspace", payout: "Payout desk", replay: "Historical price replay", assets: "Jar assets", receipts: "Payout receipts" };
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2, roundingMode: "ceil" });
 const billions = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, roundingMode: "ceil" });
 const smallAmount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
@@ -325,6 +326,103 @@ function renderHistory() {
   byId("history").replaceChildren(...entries);
 }
 
+function renderPriceScenario(container, scenario) {
+  const status = scenario.routeEvidence === "positive" ? "Positive route evidence" : "Incomplete price coverage";
+  container.replaceChildren();
+  const title = document.createElement("h3");
+  title.textContent = scenario.label;
+  const badge = document.createElement("span");
+  badge.className = `replay-status-chip ${scenario.routeEvidence}`;
+  badge.textContent = status;
+  container.append(title, badge);
+  const metrics = document.createElement("dl");
+  metrics.className = "replay-metrics";
+  const items = [
+    ["Asking price", `${scenario.ask} USDG`],
+    ["Best sampled priced inventory", `${scenario.bestObservedPricedInventory} USDG`],
+    ["Best sample after entered cost reserve", `${scenario.bestObservedNetInventory} USDG`],
+    ["Priced inventory at modeled checkpoint", scenario.modeledExecution.pricedInventory === null ? "Unknown" : `${scenario.modeledExecution.pricedInventory} USDG`],
+    ["Conditional modeled cash by deadline", scenario.modeledExecution.cashByDeadline === null ? "Unknown" : `${scenario.modeledExecution.cashByDeadline} USDG`],
+    ["Modeled buyer surplus after reserve", scenario.modeledExecution.buyerSurplusAfterReserve === null ? "Unknown" : `${scenario.modeledExecution.buyerSurplusAfterReserve} USDG`],
+  ];
+  for (const [label, value] of items) {
+    const row = document.createElement("div");
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const description = document.createElement("dd");
+    description.textContent = value;
+    row.append(term, description);
+    metrics.append(row);
+  }
+  const note = document.createElement("p");
+  note.textContent = scenario.explanation;
+  const model = document.createElement("p");
+  model.className = "hint replay-model-note";
+  model.textContent = scenario.modeledExecution.assumption;
+  const residual = document.createElement("p");
+  residual.className = "replay-residual";
+  const residualLabel = document.createElement("strong");
+  residualLabel.textContent = "Modeled remaining assets";
+  const residualValue = document.createElement("span");
+  residualValue.textContent = scenario.modeledExecution.residualAssets
+    ? scenario.modeledExecution.residualAssets.map((asset) => `${asset.symbol} ${asset.amount}`).join(" · ")
+    : "Unknown; no execution modeled.";
+  residual.append(residualLabel, residualValue);
+  container.append(metrics, note, model, residual);
+  if (scenario.firstPositiveSnapshot) {
+    const when = document.createElement("p");
+    when.className = "hint";
+    when.textContent = `First sampled positive route: ${time(scenario.firstPositiveSnapshot.at)} · Block ${scenario.firstPositiveSnapshot.block}`;
+    container.append(when);
+  }
+}
+
+function renderPriceReplay(result) {
+  byId("price-replay-results").hidden = false;
+  say("price-replay-coverage", result.coverage);
+  say("replay-deadline", `Deadline ${time(result.window.deadline)}`);
+  renderPriceScenario(byId("price-scenario-a"), result.scenarios[0]);
+  renderPriceScenario(byId("price-scenario-b"), result.scenarios[1]);
+
+  const snapshots = byId("price-snapshots");
+  snapshots.replaceChildren();
+  for (const snapshot of result.snapshots) {
+    cells(snapshots, [
+      time(snapshot.at), format.format(snapshot.block),
+      `${snapshot.balances.USDG} USDG`,
+      `${snapshot.pricedRoute.amountIn} USDC → ${snapshot.pricedRoute.amountOut} USDG`,
+      snapshot.pricedRoute.quoteGas, `${snapshot.pricedRoute.baseFeeGwei} gwei`, `${snapshot.pricedRoute.estimatedBaseFeeEth} ETH`,
+    ]);
+  }
+
+  const release = byId("observed-release");
+  release.replaceChildren();
+  if (result.observedRelease) {
+    const title = document.createElement("strong");
+    title.textContent = `${result.observedRelease.amount} USDG actually paid`;
+    const note = document.createElement("span");
+    note.textContent = `${time(result.observedRelease.at)} · Block ${result.observedRelease.block} · ${result.observedRelease.transactionCost}`;
+    const link = document.createElement("a");
+    link.href = result.observedRelease.explorer;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = "Open release transaction ↗";
+    release.append(title, note, link);
+  } else {
+    release.textContent = "The recorded 10,000 USDG payout is after this deadline; no cash receipt is observed by the selected time.";
+  }
+  say("remaining-coverage", result.remainingAssets.coverage);
+  say("remaining-after-label", result.observedRelease ? "Next block after release" : "Latest pinned checkpoint");
+  const assets = byId("replay-assets");
+  assets.replaceChildren();
+  for (const row of result.remainingAssets.rows) cells(assets, [row.symbol, row.before, row.after]);
+  const route = result.snapshots[0]?.pricedRoute;
+  say("replay-pool", route?.pool ?? "Unavailable");
+  say("replay-quoter", route?.quoter ?? "Unavailable");
+  const releaseCost = result.evidence.releaseTransaction;
+  say("release-cost", `${releaseCost.feeEth} ETH · ${format.format(releaseCost.gasUsed)} gas at ${releaseCost.effectiveGasPriceGwei} gwei. This was the jar release cost, not buyer acquisition cost.`);
+}
+
 window.addEventListener("jar-wallet-change", (event) => updateWallet(event.detail));
 
 byId("open-review").addEventListener("click", () => {
@@ -523,6 +621,30 @@ receipts.addEventListener("submit", async (event) => {
     if (receiptRevision === revision && receipts.elements.transaction.value.trim() === transaction) {
       say("receipt-status", error.message, true);
     }
+  } finally {
+    button.disabled = false;
+  }
+});
+
+priceReplay.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const fields = priceReplay.elements;
+  const button = byId("run-price-replay");
+  const request = {
+    priceA: fields.priceA.value,
+    priceB: fields.priceB.value,
+    buyerCost: fields.buyerCost.value,
+    deadline: `${fields.deadline.value}:00Z`,
+  };
+  button.disabled = true;
+  byId("price-replay-results").hidden = true;
+  say("price-replay-status", "Comparing the pinned snapshots…");
+  try {
+    const result = await api("/api/price-replay", request);
+    renderPriceReplay(result);
+    say("price-replay-status", "Historical comparison complete.");
+  } catch (error) {
+    say("price-replay-status", error.message, true);
   } finally {
     button.disabled = false;
   }
