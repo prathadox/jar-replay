@@ -1,5 +1,15 @@
 # Paid analyst operations
 
+## Handoff to Prathamesh
+
+Clone `main`, install dependencies with `npm ci` on Node.js 22 or newer, and run `npm run dev` to try the historical payout and Price replay. The published Sepolia fixture completed a release. Use its saved analysis and payout receipt to show that run. To exercise another release, use a fresh fixture and the deployment scripts. [Sepolia payout and mandate](sepolia-contract-handoff.md#verified-payout) · [Contract runbook](../contracts/README.md)
+
+The live demo links are in PR #2. The dashboard runs through a temporary HTTPS tunnel and uses rules for public visitors. The paid analyst runs behind a separate HTTPS tunnel. Both links depend on their host processes. For a new host, use the README's public dashboard settings and keep the operator app private. [Demo links and receipts](https://github.com/prathadox/jar-replay/pull/2) · [Hosting instructions](../README.md#host-the-dashboard)
+
+For the existing paid demo, copy the required buyer and analyst settings through a secure private channel and preserve both purchase ledgers. The buyer needs its dedicated Hedera testnet key and a valid Bedrock credential. The analyst needs the signing key that matches `jar-replay.signer`. Keep the current Sepolia owner and resolver access available for updates to `jar-replay-agent.eth`. Keep secrets out of GitHub. An operator who needs to mint the existing demo tokens also needs access to their original deployer account because both token mint authorities are immutable. [Credential layout below](#keep-each-roles-credentials-separate)
+
+After configuration, run `npm run paid-preflight` to verify the ENS records, analyst service, and Hedera accounts, then run `npm run paid-smoke` to verify a fresh signed offer. Both commands leave the Hedera balances unchanged. The existing x402 receipt already demonstrates the paid flow. [Verified Hedera payment](https://hashscan.io/testnet/transaction/0.0.7162784-1796565895-331658434)
+
 ## Keep each role's credentials separate
 
 The buyer app reads `.env`. The analyst service reads only `.env.analyst` when launched with `npm run analyst`; older setup instructions that put `ANALYST_*` in `.env` need to move those values to `.env.analyst`. The funding operator used for initial Hedera account creation belongs only in `.env.bootstrap`. ENS publication settings belong in `.env.ens`.
