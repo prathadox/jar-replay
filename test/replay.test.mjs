@@ -4,7 +4,7 @@ import { parseTokenAmount, recommendLive } from "../src/live.mjs";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { acceptsPayment, evidenceRequest, verifyReport } from "../src/research.mjs";
 import { signedQuote } from "../src/analyst.mjs";
-import { mirrorTransactionId } from "../src/hedera-settlement.mjs";
+import { mirrorTransactionId, verifyHederaTransfer } from "../src/hedera-settlement.mjs";
 import { network } from "../src/contracts.mjs";
 import { evidencePrompt } from "../src/bedrock.mjs";
 
@@ -55,4 +55,31 @@ test("analyst signatures bind the exact quote and its evidence request", async (
   assert.equal(await verifyReport({ ...report, key: "a".repeat(64) }, signer.address), false);
   assert.equal(mirrorTransactionId("0.0.7162784@1796503977.476430417"), "0.0.7162784-1796503977-476430417");
   assert.throws(() => mirrorTransactionId("../other-network"), /transaction ID/);
+});
+
+test("retries transient Mirror transport and indexing failures before confirming settlement", async () => {
+  const transaction = "0.0.7162784@1796563346.505454063";
+  const id = mirrorTransactionId(transaction);
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    if (calls === 1) throw new TypeError("temporary Mirror network failure");
+    if (calls === 2) return new Response(null, { status: 503 });
+    return Response.json({ transactions: [{
+      transaction_id: id, result: "SUCCESS", name: "CRYPTOTRANSFER",
+      transfers: [
+        { account: "0.0.11762902", amount: -100000, is_approval: false },
+        { account: "0.0.11762904", amount: 100000, is_approval: false },
+      ],
+    }] });
+  };
+  try {
+    assert.equal(await verifyHederaTransfer(transaction, {
+      payer: "0.0.11762902", payee: "0.0.11762904", price: 100000,
+    }, 3), id);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(calls, 3);
 });
