@@ -96,7 +96,7 @@ async function main() {
   const publicClient = createPublicClient({ chain: sepolia, transport: http(rpc, { retryCount: 0 }) });
   const wallet = createWalletClient({ account, chain: sepolia, transport: http(rpc, { retryCount: 0 }) });
   if (await publicClient.getChainId() !== sepolia.id) throw new Error("Configured RPC is not Sepolia.");
-  await checkDemoGasBudget(publicClient, account.address, manifest);
+  await checkDemoGasBudget(publicClient, account.address, "release");
 
   if (manifest.release?.status === "confirmed" && manifest.release.hash) {
     const receipt = await publicClient.getTransactionReceipt({ hash: manifest.release.hash });

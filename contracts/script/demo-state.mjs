@@ -7,9 +7,9 @@ const root = resolve(import.meta.dirname, "../..");
 const defaultManifest = resolve(root, ".purchases/sepolia-contract-demo.json");
 const defaultKey = resolve(root, ".purchases/sepolia-deployer.key");
 const defaultTreasuryKey = resolve(root, ".purchases/sepolia-treasury.key");
-// Fork receipts totalled 5,836,969 gas for the full deploy/seed/release path, including first-pair creation.
-// This cap leaves about 28% gas-unit headroom before the additional observed-gas-price margin.
-export const FLOW_GAS_UPPER_BOUND = 7_500_000n;
+// A live Sepolia deployment used 17.14M gas. Budget each phase independently
+// so confirmed transactions do not consume the next phase's estimate.
+const phaseGasBudget = { deploy: 22_000_000n, seed: 20_000_000n, release: 2_000_000n };
 
 export const manifestPath = resolve(process.env.JAR_REPLAY_DEMO_MANIFEST || defaultManifest);
 export const keyPath = resolve(process.env.JAR_REPLAY_DEMO_KEY || defaultKey);
@@ -90,24 +90,17 @@ export async function sendAndRecord({ publicClient, wallet, manifest, step, labe
   return receipt;
 }
 
-export async function checkDemoGasBudget(publicClient, sender, manifest) {
-  const used = Object.values(manifest.steps ?? {}).reduce((total, entry) => {
-    if (entry.gasUsed && ["confirmed", "reverted"].includes(entry.status)) return total + BigInt(entry.gasUsed);
-    return total;
-  }, 0n);
-  if (used >= FLOW_GAS_UPPER_BOUND) {
-    throw new Error(`Recorded demo gas (${used}) exhausts the ${FLOW_GAS_UPPER_BOUND} gas-flow upper bound; recalculate it before sending more transactions.`);
-  }
+export async function checkDemoGasBudget(publicClient, sender, phase) {
+  const gas = phaseGasBudget[phase];
+  if (!gas) throw new Error(`Unknown deployment phase: ${phase}.`);
   const [balance, observedGasPrice] = await Promise.all([
     publicClient.getBalance({ address: sender }),
     publicClient.getGasPrice(),
   ]);
   const bufferedGasPrice = (observedGasPrice * 120n + 99n) / 100n;
-  const remainingGas = FLOW_GAS_UPPER_BOUND - used;
-  const required = remainingGas * bufferedGasPrice;
+  const required = gas * bufferedGasPrice;
   if (balance < required) {
-    throw new Error(`The remaining flow is estimated at ${formatEther(required)} Sepolia ETH (${remainingGas} gas at a 20% buffer over ${observedGasPrice} wei/gas); current balance is ${formatEther(balance)}.`);
+    throw new Error(`The ${phase} phase is budgeted at ${formatEther(required)} Sepolia ETH (${gas} gas at a 20% buffer over ${observedGasPrice} wei/gas); current balance is ${formatEther(balance)}.`);
   }
-  console.log(`Gas budget: ${remainingGas} gas at ${observedGasPrice} wei/gas + 20%; balance ${formatEther(balance)} Sepolia ETH.`);
-  return { balance, observedGasPrice, bufferedGasPrice, remainingGas, required };
+  console.log(`Gas budget for ${phase}: ${gas} gas at ${observedGasPrice} wei/gas + 20%; balance ${formatEther(balance)} Sepolia ETH.`);
 }

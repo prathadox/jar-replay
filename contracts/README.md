@@ -2,7 +2,7 @@
 
 This folder contains a small test-only TokenJar/ExchangeReleaser fixture for Jar Replay. It implements the read, release, and `Released` event surface used by the app. The two owner-mintable ERC-20s are deliberately fake demo assets; this is not the audited Uniswap TJAR implementation and is not for mainnet or real funds.
 
-The deploy scripts use the dedicated payer key at `.purchases/sepolia-deployer.key` and a separate treasury key at `.purchases/sepolia-treasury.key`. Both keys and the deployment manifest `.purchases/sepolia-contract-demo.json` are ignored by Git. Only the payer needs Sepolia ETH. The scripts estimate the remaining flow against the observed gas price, with 20% price headroom and a 7.5 million gas-unit cap. A local Sepolia fork measured 5,836,969 gas for deploy, seed, and release.
+The deploy scripts use the dedicated payer key at `.purchases/sepolia-deployer.key` and a separate treasury key at `.purchases/sepolia-treasury.key`. Both keys and the deployment manifest `.purchases/sepolia-contract-demo.json` are ignored by Git. Only the payer needs Sepolia ETH. The scripts check funding separately for deployment, seeding, and release against the observed gas price with 20% price headroom. The live deployment used 17,139,482 gas before seeding. The independent phase budgets let the scripts continue after that gas has already been paid.
 
 On a fresh clone, run `npm ci`, then generate both keys once. The command prints public addresses only; the private keys are written directly to ignored files with owner-only permissions. `wx` prevents overwriting an existing key.
 

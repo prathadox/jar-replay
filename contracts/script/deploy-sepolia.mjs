@@ -48,7 +48,7 @@ async function main() {
     };
     await saveManifest(manifest);
   }
-  await checkDemoGasBudget(publicClient, account.address, manifest);
+  await checkDemoGasBudget(publicClient, account.address, "deploy");
   manifest.router = router;
   manifest.factory = factory;
   manifest.contracts ??= {};
