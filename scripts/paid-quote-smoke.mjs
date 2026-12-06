@@ -23,7 +23,11 @@ const request = evidenceRequest({
 });
 const readiness = researchReady();
 console.log(`Deterministic paid-quote request: historical USDT balance at Ethereum block ${sample.block.toString()}.`);
-console.log(`Buyer configuration: ENS ${readiness.ens ? "configured" : "missing"}; Hedera payer ${readiness.hedera ? "configured" : "missing"}.`);
+if (direct) {
+  console.log(`Direct mode: ENS lookup skipped; Hedera payer ${readiness.hedera ? "configured" : "missing"}.`);
+} else {
+  console.log(`Buyer configuration: ENS ${readiness.ens ? "configured" : "missing"}; Hedera payer ${readiness.hedera ? "configured" : "missing"}.`);
+}
 console.log(`Research cap: ${cap} tinybars (${formatUnits(BigInt(cap), 8)} HBAR).`);
 
 async function directOffer() {
@@ -63,7 +67,7 @@ async function directOffer() {
 const offer = direct ? await directOffer() : await findOffer(request, cap);
 if (!offer) {
   console.log("No valid signed paid offer was found within the cap; no payment was sent.");
-  process.exit(readiness.ens ? 1 : 0);
+  process.exit(direct || readiness.ens ? 1 : 0);
 }
 if (offer.direct) {
   console.log(`Direct signed offer verified against configured analyst address ${offer.signer}; payee and cap match. This is not an ENS lookup.`);
